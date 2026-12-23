@@ -81,8 +81,17 @@ class Game {
   }
   /* l'équipe travaille tant qu'on joue, même pendant une réparation à l'établi */
   crew(dt) {
-    const ev = F.work(this.save, dt); if (!ev.length) return; this.changed(); if (this.mode === 'ordi' && this.ui.tab !== 'outils') this.ui.ordi(this.save, this.ui.tab);
-    for (const e of ev) { const who = F.person(e.who).name; if (e.type === 'lot') this.ui.toast(e.end ? paid(e) : `${who} a fini un appareil du contrat.`); else if (e.type === 'pret') this.ui.toast(`${who} a fini le ticket ${e.n + 1} : il est sur l’étagère Prêts.`); else if (e.type === 'apprend') this.ui.toast(`${who} a appris : ${KINDS[e.kind].name}.`); }
+    this.desk(dt);
+    const ev = F.work(this.save, dt, ['etabli', 'passage', 'choix'].includes(this.mode)); if (!ev.length) return; this.changed(); if (this.mode === 'ordi' && this.ui.tab !== 'outils') this.ui.ordi(this.save, this.ui.tab);
+    for (const e of ev) { const who = F.person(e.who).name; if (e.type === 'lot') this.ui.toast(e.end ? paid(e) : `${who} a fini un appareil du contrat.`); else if (e.type === 'pret' && e.who !== 'transport') this.ui.toast(`${who} a fini le ticket ${e.n + 1} : il est sur l’étagère Prêts.`); else if (e.type === 'apprend') this.ui.toast(`${who} a appris : ${KINDS[e.kind].name}.`); }
+  }
+  /* l'accueil s'occupe du client qui attend, sauf si le joueur lui parle */
+  desk(dt) {
+    const m = F.member(this.save, 'accueil'), c = this.shop.client; if (!m || c?.state !== 'wait' || c.done || this.mode === 'parler') return;
+    if ((c.greet = (c.greet ?? F.greetTime(m)) - dt) > 0) return;
+    const r = F.greet(this.save, c), who = F.person(m.id).name; if (!r) { c.greet = 2; return; }
+    this.shop.leave(); this.changed(); this.beep(520, 0.12);
+    this.ui.toast(r.type === 'pris' ? `${who} a pris le ticket ${r.n + 1} : il est sur l’étagère À réparer.` : `${who} a rendu un appareil : ${r.pay - r.cost - r.part} € gagnés.`);
   }
   changed() { this.persist(); this.shop.sync(); this.ui.shopHud(); }
   lock() { if (this.locked) return; const c = this.canvas, ask = (o) => { try { return Promise.resolve(c.requestPointerLock(o)); } catch (e) { return Promise.reject(e); } }; ask({ unadjustedMovement: true }).catch((e) => (e?.name === 'NotSupportedError' ? ask() : null)).catch(() => {}); } // mouvement brut, sans les recentrages de Windows ; refusé : on regarde en glissant
@@ -114,7 +123,8 @@ class Game {
     else if (a === 'refuser') { L.refuse(s); this.shop.leave(); this.do('boutique'); }
     else if (a === 'plus-tard') { c.done = false; this.shop.leave(); this.do('boutique'); }
     else if (a === 'ordi') { this.unlock(); this.mode = 'ordi'; this.ui.ordi(s, x || 'outils'); }
-    else if (a === 'signer' || a === 'embaucher') { const r = a === 'signer' ? F.sign(s, +x) : F.hire(s, x); if (!r.ok) this.ui.toast(r.why); else { this.beep(880, 0.15); this.changed(); this.ui.toast(a === 'signer' ? 'Contrat signé : la caisse est à gauche de l’établi.' : 'Bienvenue ! Son poste est à droite de l’atelier.'); } this.ui.ordi(s, this.ui.tab); }
+    else if (a === 'ameliorer') { const [id, stat] = x.split('.'), r = F.upgrade(s, id, stat); if (!r.ok) this.ui.toast(r.why); else { this.beep(880, 0.15); this.persist(); } this.ui.ordi(s, this.ui.tab); }
+    else if (a === 'signer' || a === 'embaucher') { const r = a === 'signer' ? F.sign(s, +x) : F.hire(s, x); if (!r.ok) this.ui.toast(r.why); else { this.beep(880, 0.15); this.changed(); this.ui.toast(a === 'signer' ? 'Contrat signé : la caisse est à gauche de l’établi.' : 'Bienvenue dans la boutique !'); } this.ui.ordi(s, this.ui.tab); }
     else if (a === 'etabli') { const go = () => { this.mode = 'etabli'; this.load(); this.bench.shelf(s.shelf); this.bench.setup(s.ups, this.phone.kind, this.phone.dish); this.ui.close(); this.ui.refresh(); this.canvas.focus(); }; this.unlock(); if (this.mode === 'pause' || this.mode === 'choix') go(); else { this.mode = 'passage'; this.ui.aim(null); this.fade(() => { go(); this.frame(); this.cam.position.set(0, 44, 30); }); } }
     else if (a === 'choix') { this.drop(); this.mode = 'choix'; this.hover = null; this.sure = false; this.look = { ...this.order.own }; this.draft = { ...(ph.build || Object.fromEntries(Object.entries(CATALOGUES[ph.kind]).map(([k, c]) => [k, c.list[0].id]))) }; this.ui.choix(ph, this.order, this.draft); }
     else if (a === 'commander') { const had = ph.build, r = this.order.own ? E.commission(s, this.job, this.draft, this.look) : L.compose(ph, this.order, this.draft); if (!r.ok) { this.ui.toast(r.why); return; } this.beep(880, 0.15); this.persist(); this.do('etabli'); this.ui.toast(had && this.order.own ? 'C’est changé.' : 'Pièces livrées. Suis le contour vert.'); }

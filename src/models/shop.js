@@ -17,7 +17,7 @@ export const WALLS = [
   [-4.2, DOOR.x - DOOR.w / 2, 3.42, 3.58], [DOOR.x + DOOR.w / 2, 4.2, 3.42, 3.58],
   [-4, 1.9, 0.25, 0.95], [-1.2, 2.6, -4.5, -3.65], [-4, -3.5, -3.7, -0.5], [3.45, 4, -4.5, -3.3], [3.34, 4, 1.05, 2.45], [-4, 1.05, 2.86, 3.42],
 ];
-export const CRATE = { x: -1.82, z: -4.08 }, DESKS = [{ x: 2.95, z: -2.45 }, { x: 2.95, z: -0.95 }];
+export const CRATE = { x: -1.82, z: -4.08 }, DESKS = [{ x: 2.95, z: -2.45 }, { x: 2.95, z: -0.95 }, { x: 0.6, z: -2.3 }]; // le dernier : monteur, au milieu, loin de l'ordinateur du comptoir
 const b = (w, h, d, m, x, y, z, r = 0.008) => box(w, h, d, m, x, y, z, r);
 const stand = (i) => ({ x: -3.62 + i * 0.86, y: 0.7, z: 3.1 }); // places de la vitrine
 const slotAt = (place, i) => ({ x: -3.72, y: 0.72 + Math.floor(i / 2) * 0.5, z: (place === 'todo' ? -3.25 : -1.65) + (i % 2) * 0.55 });

@@ -109,6 +109,12 @@ export const TEAM = [
   { id: 'maya', name: 'Maya', price: 400, desc: 'Sort de l’école, soigneuse et rapide à apprendre.' },
   { id: 'karim', name: 'Karim', price: 800, desc: 'Dix ans de bricolage derrière lui.' },
 ];
+/* postes de la boutique, embauchés dans n'importe quel ordre */
+export const CREW = [
+  { id: 'accueil', name: 'Léa', role: 'Accueil', price: 600, desc: 'Prend les commandes au comptoir, rend les appareils prêts et encaisse.' },
+  { id: 'monteur', name: 'Sami', role: 'Monteur', price: 900, desc: 'Monte de zéro les PC sur mesure des clients.' },
+  { id: 'transport', name: 'Noé', role: 'Transport', price: 500, desc: 'Apporte les appareils aux réparateurs et au monteur, range ceux qui sont finis.' },
+];
 export const CLIENTS = ['Mme Roux', 'M. Petit', 'Lina', 'Hugo', 'M. Garnier', 'Inès', 'Mme Blanc', 'Noah', 'M. Faure', 'Chloé'];
 export const MODELS = [
   { id: 'brique', kind: 'tel', name: 'Kelto Brique 2', color: 0x2f4a5c },

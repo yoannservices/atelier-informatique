@@ -11,6 +11,7 @@ import * as E from './logic/expo.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const span = (t) => { const s = Math.ceil(t); return s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}` : `${s} s`; };
 export const STAY = 120; // secondes d'attente sur le banc
+const HOME = { accueil: [1.25, -0.08, 0], transport: [-2.85, -1.4, Math.PI / 2] }, DROP = { team: [2.1, -1.4], monteur: [-0.15, -2.1], ready: [-2.95, -1.4], bench: [0.7, -3.25] }, LOOK = { accueil: 4, monteur: 31, transport: 8 };
 const EYE = 1.66, SPEED = 2.6, REACH = 2.3;
 /* tenues : [teinte des vêtements et cheveux, clarté, peau] appliquées à l'atlas du personnage */
 const LOOKS = [[0.02, 1.1, 1], [0.12, 1, 0.62], [0.33, 0.9, 0.95], [0.55, 1.5, 0.45], [0.78, 1.1, 0.85], [0.62, 0.6, 0.7]];
@@ -54,7 +55,7 @@ export class Shop {
     this.sitters = SEAT.at.map((z, i) => (hit(`sitter:${i}`, 0.8, 1.35, 0.66, SEAT.x - 0.1, 0.68, z), null)); this.body = hit('client', 0.7, 1.8, 0.7, SPOT.x, 0.9, SPOT.z); hit('bench', 1.7, 0.75, 0.8, 0.7, 1.15, -4.05); hit('pc', 0.75, 0.6, 0.6, -1.35, 1.25, 0.6);
     for (const p of ['todo', 'ready']) this.w.slots[p].forEach((s, i) => hit(`${p}:${i}`, 0.46, 0.46, 0.54, s.x, s.y + 0.22, s.z));
     this.w.slots.expo.forEach((s, i) => hit(`expo:${i}`, 0.8, 0.62, 0.5, s.x, s.y + 0.26, s.z));
-    hit('crate', 0.9, 0.8, 0.7, CRATE.x, 0.4, CRATE.z); DESKS.forEach((d, i) => hit(`team:${i}`, 1.2, 1.8, 1.2, d.x + 0.2, 0.9, d.z)); this.staff = [];
+    hit('crate', 0.9, 0.8, 0.7, CRATE.x, 0.4, CRATE.z); DESKS.forEach((d, i) => hit(`team:${i}`, 1.2, 1.8, 1.2, d.x + 0.2, 0.9, d.z)); this.staff = []; this.hands = {}; hit('monteur', 1.2, 1.8, 1.2, DESKS[2].x + 0.2, 0.9, DESKS[2].z);
     loadGLB(new URL('../../../assets/models/stylized_low_poly_animated_character.glb', import.meta.url).href).then((m) => { this.person = m; this.sync(); }).catch(() => this.g.ui.toast('Le modèle des clients n’a pas pu être chargé.'));
     loadGLB(new URL('../../../assets/models/npc/car-hatchback.glb', import.meta.url).href).then((m) => { const c = fitGLB(m, 4.1, Math.PI / 2); c.position.set(-10.5, -0.12, 8); this.scene.add(c); }).catch(() => {});
   }
@@ -125,6 +126,13 @@ export class Shop {
       if (this.staff[i] || !this.person) return;
       const h = this.staff[i] = this.human(m.id === 'maya' ? 13 : 22), d = DESKS[i]; h.act('Idle'); h.mixer.update(i * 1.3); h.grp.position.set(d.x + 0.62, 0, d.z); h.grp.rotation.y = -Math.PI / 2; this.scene.add(h.grp, staffDesk(i)); WALLS.push([d.x - 0.33, 4, d.z - 0.63, d.z + 0.63]);
     });
+    for (const { id } of s.crew) {
+      if (this.hands[id] || !this.person) continue;
+      const h = this.hands[id] = this.human(LOOK[id]); h.idle = h.act('Idle'); h.walk = h.act('Walk'); h.walk.setEffectiveWeight(0); h.mixer.update(1);
+      if (id === 'monteur') { const d = DESKS[2]; h.grp.position.set(d.x + 0.62, 0, d.z); h.grp.rotation.y = -Math.PI / 2; this.scene.add(staffDesk(2)); WALLS.push([d.x - 0.33, d.x + 0.85, d.z - 0.63, d.z + 0.63]); }
+      else { const [x, z, r] = HOME[id]; h.grp.position.set(x, 0, z); h.grp.rotation.y = r; if (id === 'accueil') WALLS.push([x - 0.2, x + 0.2, z - 0.2, z + 0.2]); }
+      this.scene.add(h.grp);
+    }
     const left = F.crate(s).length, key = s.deal ? `${s.deal.k}/${left}` : '';
     if (key !== (this.crateKey || '')) { this.crateKey = key; this.crate?.removeFromParent(); this.crate = null; if (s.deal) this.scene.add(this.crate = crateBox(F.contract(s.deal.k), left)); }
     const c = this.client, look = (j) => JSON.stringify([j.own, j.phone.build, j.place === 'expo' && [j.price, j.sale]]);
@@ -137,13 +145,13 @@ export class Shop {
       this.scene.add(m);
       if (j.place === 'bench') { m.position.set(this.w.bench.x, this.w.bench.y, this.w.bench.z + 0.1); m.rotation.set(kind === 'pc' ? 0 : -Math.PI / 2, 0, 0); }
       else if (j.place === 'expo') { const p = this.w.slots.expo[j.slot]; m.position.set(p.x, p.y, p.z); m.rotation.set(0, 0, 0); }
-      else if (j.place === 'team') { const d = DESKS[j.slot]; m.position.set(d.x, 0.93, d.z); m.rotation.set(kind === 'pc' ? 0 : -Math.PI / 2, kind === 'pc' ? -Math.PI / 2 : 0, 0); }
+      else if (j.place === 'team' || j.place === 'crew') { const d = DESKS[j.place === 'crew' ? 2 : j.slot]; m.position.set(d.x, 0.93, d.z); m.rotation.set(kind === 'pc' ? 0 : -Math.PI / 2, kind === 'pc' ? -Math.PI / 2 : 0, 0); }
       else { const p = this.w.slots[j.place][j.slot]; m.position.set(p.x, p.y, p.z); m.rotation.set(0, Math.PI / 2, 0); if (kind !== 'pc') m.rotateX(-0.16); }
     }
   }
   /* ---------- visée ---------- */
   aim() {
-    const c = this.client, s = this.g.save, sit = (id) => this.sitters[+id[7]], on = (id) => (id === 'client' ? c?.state === 'wait' : id.startsWith('sitter') ? sit(id)?.sit === 1 && sit(id).state === 'sit' : id === 'crate' ? !!s.deal : id.startsWith('team') ? !!this.staff[+id[5]] : true); this.body.visible = false;
+    const c = this.client, s = this.g.save, sit = (id) => this.sitters[+id[7]], on = (id) => (id === 'client' ? c?.state === 'wait' : id.startsWith('sitter') ? sit(id)?.sit === 1 && sit(id).state === 'sit' : id === 'crate' ? !!s.deal : id.startsWith('team') ? !!this.staff[+id[5]] : id === 'monteur' ? !!this.hands.monteur : true); this.body.visible = false;
     this.ray.setFromCamera({ x: 0, y: 0 }, this.cam);
     const h = this.hits.filter((o) => on(o.userData.hit)).map((o) => { const box = o.geometry.boundingBox || (o.geometry.computeBoundingBox(), o.geometry.boundingBox), q = this.ray.ray.intersectBox(box.clone().translate(o.position), V()); return q && { d: q.distanceTo(this.ray.ray.origin), id: o.userData.hit }; }).filter((x) => x && x.d < REACH).sort((a, b) => a.d - b.d)[0];
     return h?.id || null;
@@ -157,6 +165,7 @@ export class Shop {
     if (id === 'bench') { const b = L.at(s, 'bench'); return b ? `Travailler sur le ${t(b)}` : hand ? 'Poser sur l’établi' : 'Établi vide : apporte un appareil'; }
     if (id === 'crate') { const n = F.crate(s).length; return hand ? (F.inLot(hand.n) ? 'Remettre dans la caisse' : 'Caisse du contrat : tes mains sont prises') : n ? `Prendre un appareil du contrat (${n} dans la caisse)` : 'Caisse vide : les derniers sont en réparation'; }
     if (id.startsWith('team')) { const m = s.team[+id[5]], who = F.person(m.id).name, x = L.at(s, 'team', +id[5]); return x ? `${who}, ${t(x)} : ${m.left ? Math.round(100 - 100 * m.left / F.span(m, x.phone.kind)) + ' %' : 'fini, étagère pleine'}` : hand ? `Confier à ${who}` : `${who} attend du travail`; }
+    if (id === 'monteur') { const m = F.member(s, id), who = F.person(id).name, x = L.at(s, 'crew', 0); return x ? `${who}, ${t(x)} : ${m.left ? Math.max(0, Math.round(100 - 100 * m.left / (F.BUILD * F.speed(m)))) + ' %' : 'fini, étagère pleine'}` : hand ? `Confier à ${who}` : `${who} attend du travail`; }
     if (id.startsWith('expo')) { const x = L.at(s, 'expo', +id[5]); return x ? (hand ? `« ${x.own.name} » : tes mains sont prises` : `« ${x.own.name} », ${x.sale ? x.price + ' €' : 'exposé'} : régler ou reprendre`) : !hand ? 'Vitrine : place libre' : hand.own ? 'Exposer ici' : 'Vitrine : tes créations seulement'; }
     const [p, i] = id.split(':'), j = L.at(s, p, +i), n = p === 'todo' ? 'à réparer' : 'prêts';
     return j ? (hand ? `${t(j)} : tes mains sont prises` : `Prendre le ${t(j)}`) : hand ? `Ranger ici (${n})` : '';
@@ -169,6 +178,7 @@ export class Shop {
     if (id === 'bench') { if (!L.at(s, 'bench')) { const r = L.put(s, 'bench'); if (!r.ok) return g.ui.toast('L’établi est vide : prends un appareil sur l’étagère.'); g.changed(); } return g.do('etabli'); }
     if (id === 'crate') { const h = L.at(s, 'hand'); if (h && !F.inLot(h.n)) return; const r = h ? F.giveBack(s) : F.pull(s); if (!r.ok) return g.ui.toast(r.why); g.beep(h ? 660 : 320, h ? 0.2 : 0.06); if (h) g.ui.toast(paid(r)); return g.changed(); }
     if (id.startsWith('team')) { if (!L.at(s, 'hand') || L.at(s, 'team', +id[5])) return; const r = F.entrust(s, +id[5]); if (!r.ok) return g.ui.toast(r.why); g.beep(320, 0.06); return g.changed(); }
+    if (id === 'monteur') { if (!L.at(s, 'hand') || L.at(s, 'crew', 0)) return; const r = F.commit(s); if (!r.ok) return g.ui.toast(r.why); g.beep(320, 0.06); return g.changed(); }
     if (id.startsWith('expo')) { const i = +id[5], h = L.at(s, 'hand'); if (L.at(s, 'expo', i)) return h ? undefined : g.do('expo', i); if (!h) return g.ui.toast('Crée un appareil depuis l’ordinateur du comptoir.'); const r = E.show(s, i); if (!r.ok) return g.ui.toast(r.why); g.beep(660, 0.12); g.changed(); return g.do('expo', i); }
     const [p, i] = id.split(':'), r = L.at(s, 'hand') ? L.put(s, p, +i) : L.take(s, p, +i);
     if (!r.ok) { if (L.at(s, p, +i) || L.at(s, 'hand')) g.ui.toast(r.why); return; }
@@ -176,7 +186,8 @@ export class Shop {
   }
   look(dx, dy) { this.yaw -= dx * 0.0022 * this.g.opt.sens; this.pitch = Math.max(-1.35, Math.min(1.2, this.pitch - dy * 0.0022 * this.g.opt.sens)); }
   update(dt, play) {
-    if (play) for (const h of this.staff) h?.mixer.update(dt);
+    if (play) for (const h of [...this.staff, ...Object.values(this.hands)]) h?.mixer.update(dt);
+    this.carry(dt);
     this.stepClient(dt);
     const k = this.keys, near = (q) => Math.hypot(q.x - DOOR.x, q.z - DOOR.z) < 1.5, open = near(this.pos) && play || [this.client, ...this.sitters].some((c) => c && near(c.grp.position));
     this.w.door.rotation.y += ((open ? 1.45 : 0) - this.w.door.rotation.y) * (1 - Math.exp(-dt * 5));
@@ -186,8 +197,18 @@ export class Shop {
     this.bob += (f || r) ? dt * 9 : 0;
     this.cam.position.set(this.pos.x, EYE + Math.sin(this.bob) * 0.012, this.pos.z); this.cam.rotation.set(this.pitch, this.yaw, 0);
   }
+  /* le transporteur porte l'appareil jusqu'au poste, puis revient les mains vides */
+  carry(dt) {
+    const h = this.hands.transport, m = F.member(this.g.save, 'transport'); if (!h || !m) return;
+    const p = h.grp.position, e = m.left ? F.errand(this.g.save, ['etabli', 'passage', 'choix'].includes(this.g.mode)) : null, [x, z, r] = HOME.transport;
+    const from = e?.j.place === 'bench' ? DROP.bench : [x, z], to = e ? DROP[typeof e.to === 'number' ? 'team' : e.to] : [x, z], f = e ? Math.max(0, 1 - m.left / F.tripTime(m)) : 0;
+    const goal = e ? [from[0] + (to[0] - from[0]) * f, from[1] + (to[1] - from[1]) * f] : [x, z], dx = goal[0] - p.x, dz = goal[1] - p.z, d = Math.hypot(dx, dz), st = Math.min(d, 3 * dt);
+    if (d > 0.01) { p.x += (dx / d) * st; p.z += (dz / d) * st; h.grp.rotation.y = Math.atan2(dx, dz); } else h.grp.rotation.y = r;
+    const item = e && this.phones.get(e.j.n); if (item) { h.grp.add(item); item.position.set(0, 0.95, 0.32); item.rotation.set(0, 0, 0); }
+    h.w = (h.w || 0) + ((d > 0.01 ? 1 : 0) - (h.w || 0)) * (1 - Math.exp(-dt * 8)); h.walk.setEffectiveWeight(h.w); h.idle.setEffectiveWeight(1 - h.w);
+  }
   move(dx, dz) { // cercle de 0,26 m contre des rectangles, un axe à la fois
-    const R = 0.26, p = this.pos, solid = (x, z) => WALLS.some(([a, b, c, d]) => x > a - R && x < b + R && z > c - R && z < d + R) || [this.client, ...this.sitters].some((c) => c && Math.hypot(c.grp.position.x - x, c.grp.position.z - z) < 0.4 && Math.hypot(c.grp.position.x - p.x, c.grp.position.z - p.z) >= 0.4);
+    const R = 0.26, p = this.pos, inside = ([a, b, c, d], x, z) => x > a - R && x < b + R && z > c - R && z < d + R, solid = (x, z) => WALLS.some((w) => inside(w, x, z) && !inside(w, p.x, p.z) /* meuble apparu sur le joueur : il en sort */) || [this.client, ...this.sitters].some((c) => c && Math.hypot(c.grp.position.x - x, c.grp.position.z - z) < 0.4 && Math.hypot(c.grp.position.x - p.x, c.grp.position.z - p.z) >= 0.4);
     if (!solid(p.x + dx, p.z)) p.x += dx; if (!solid(p.x, p.z + dz)) p.z += dz;
     p.x = Math.max(-8, Math.min(8, p.x)); p.z = Math.min(6.4, p.z);
   }

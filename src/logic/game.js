@@ -239,14 +239,14 @@ export function guide(ph, hint) {
 /* ---------- boutique ----------
    job : { n, lv, phone, hint, place, slot }. place : 'hand', 'todo' (étagère À réparer), 'ready' (étagère Prêts), 'bench', 'team' (chez un employé), 'expo' (vitrine, créations seulement, voir expo.js). by : employé qui l'a réparé. */
 export const SLOTS = 6;
-export const fresh = () => ({ money: 0, rep: 0, next: 0, ups: [], shelf: [], jobs: [], team: [], deal: null, deals: 0, made: 0, sold: 0 });
+export const fresh = () => ({ money: 0, rep: 0, next: 0, ups: [], shelf: [], jobs: [], team: [], crew: [], deal: null, deals: 0, made: 0, sold: 0 });
 /* appareils en cours, qui occupent les six places */
-export const busy = (save) => save.jobs.filter((x) => x.place !== 'team' && x.place !== 'expo').length;
+export const busy = (save) => save.jobs.filter((x) => !['team', 'crew', 'expo'].includes(x.place)).length;
 export const at = (save, place, slot) => save.jobs.find((j) => j.place === place && (slot === undefined || j.slot === slot));
-export function accept(save, lv = level(save)) {
-  if (at(save, 'hand')) return no('Pose d’abord l’appareil que tu tiens.');
+export function accept(save, lv = level(save), place = 'hand', slot = 0) {
+  if (at(save, place, slot)) return no('Pose d’abord l’appareil que tu tiens.');
   const o = order(save.next, lv), known = o.fault && KINDS[o.device].parts[o.fault] ? o.fault : { oxyde: 'carte', pate: 'pate' }[o.fault] || null;
-  save.jobs.push({ n: save.next++, lv, phone: newPhone(o.fault, o.device), hint: o.kind === 'sait' ? known : null, place: 'hand', slot: 0 });
+  save.jobs.push({ n: save.next++, lv, phone: newPhone(o.fault, o.device), hint: o.kind === 'sait' ? known : null, place, slot });
   return yes;
 }
 export const refuse = (save) => { save.next++; };
@@ -272,8 +272,7 @@ export function visitor(save, roll = 1, seated = []) {
   return buyer(save, roll) || (busy(save) < SLOTS ? { back: false, n: save.next, lv: level(save) } : null);
 }
 /* le client n reprend le téléphone tenu en main */
-export function deliver(save, n) {
-  const j = at(save, 'hand');
+export function deliver(save, n, j = at(save, 'hand')) {
   if (!j) return no(`Ticket ${n + 1} : son appareil n’est pas dans ta main.`);
   if (j.n !== n) return no(`Ce n’est pas le sien : il lui faut le ticket ${n + 1}.`);
   const o = orderOf(j), bad = problems(j.phone), b = j.phone.build, miss = b && lacks(b, o.need); if (miss) bad.push(miss);
@@ -313,10 +312,10 @@ export function clean(raw) {
     if (r.phone.soft === null && ph.build !== null) ph.soft = null; if (r.phone.ox === false) ph.ox = false;
     if (ph.paste && ph.build !== null && Object.hasOwn(HEAT, r.phone.paste)) ph.paste = r.phone.paste;
     if (ph.ext) for (const k of Object.keys(ph.ext)) ph.ext[k] = r.phone.ext?.[k] === true;
-    let place = ['hand', 'todo', 'ready', 'bench', 'team', 'expo'].includes(r.place) ? r.place : 'todo', slot = Number.isInteger(r.slot) && r.slot >= 0 && r.slot < SLOTS ? r.slot : 0;
-    if (place === 'hand' || place === 'bench') slot = 0;
-    if (at(s, place, slot) || place === 'team' && !s.team[slot] || place === 'ready' && (inLot(r.n) || own) || place === 'expo' && (!own || problems(ph).length > 0)) { place = 'todo'; slot = [0, 1, 2, 3, 4, 5].find((i) => !at(s, 'todo', i)); if (slot === undefined) continue; }
-    s.jobs.push({ n: r.n, lv, phone: ph, hint: ['open', 'carte'].includes(r.hint) || r.hint === 'pate' && ph.paste || Object.hasOwn(D, r.hint) ? r.hint : null, place, slot, ...(s.team.some((m) => m.id === r.by) && { by: r.by }), ...(own && { own }), ...(own && int(r.price) > 0 && { price: Math.min(99999, r.price), sale: r.sale !== false }) });
+    let place = ['hand', 'todo', 'ready', 'bench', 'team', 'crew', 'expo'].includes(r.place) ? r.place : 'todo', slot = Number.isInteger(r.slot) && r.slot >= 0 && r.slot < SLOTS ? r.slot : 0;
+    if (place === 'hand' || place === 'bench' || place === 'crew') slot = 0;
+    if (at(s, place, slot) || place === 'team' && !s.team[slot] || place === 'crew' && !s.crew.some((m) => m.id === 'monteur') || place === 'ready' && (inLot(r.n) || own) || place === 'expo' && (!own || problems(ph).length > 0)) { place = 'todo'; slot = [0, 1, 2, 3, 4, 5].find((i) => !at(s, 'todo', i)); if (slot === undefined) continue; }
+    s.jobs.push({ n: r.n, lv, phone: ph, hint: ['open', 'carte'].includes(r.hint) || r.hint === 'pate' && ph.paste || Object.hasOwn(D, r.hint) ? r.hint : null, place, slot, ...([...s.team, ...s.crew].some((m) => m.id === r.by) && { by: r.by }), ...(own && { own }), ...(own && int(r.price) > 0 && { price: Math.min(99999, r.price), sale: r.sale !== false }) });
   }
   return s;
 }

@@ -1,5 +1,5 @@
 /* Écrans et panneaux HTML. Chaque bouton porte data-do="action:argument", exécuté par Game.do. */
-import { KINDS, SOFT, MODELS, UPGRADES, TEAM } from '../data/devices.js';
+import { KINDS, SOFT, MODELS, UPGRADES, TEAM, CREW } from '../data/devices.js';
 import { CATALOGUES, COLORS, LIGHTS, USES } from '../data/catalogue.js';
 import * as F from '../logic/firm.js';
 import * as E from '../logic/expo.js';
@@ -38,6 +38,16 @@ export class UI {
     this.hud.innerHTML = `<section id="till"><p>Caisse <span class="num">${s.money} €</span>, réputation <span class="num">${s.rep}</span></p><p class="mute">${next}</p>${this.waits()}${s.deal ? `<p class="mute">Contrat ${F.contract(s.deal.k).firm} : ${s.deal.done.filter(Boolean).length} sur ${s.deal.done.length}</p>` : ''}${h ? `<p class="mute">En main : ${h.own ? tag(orderOf(h)) : `${tag(orderOf(h))}, ${modelOf(orderOf(h)).name}`}</p>` : ''}</section>`;
   }
   /* dialogue au comptoir : une réplique et des réponses (aussi touches 1 à 4) */
+  staffLine(s, t, i) {
+    const m = F.member(s, t.id), title = t.role ? `${t.name}, ${t.role.toLowerCase()}` : `${t.name}, réparation`, names = (l) => l.map((k) => KINDS[k].name.toLowerCase()).join(', ');
+    if (!m) return `<li><div><h3>${title}</h3><p class="mute">${t.desc}</p></div>${btn('embaucher:' + t.id, `<span class="num">${t.price} €</span>`, '', !t.role && i !== s.team.length || s.money < t.price)}</li>`;
+    const does = t.id === 'accueil' ? `Prend : ${names(F.takes(m))}. Au bout de ${Math.round(F.greetTime(m))} s.`
+      : t.id === 'monteur' ? `Monte les ${F.builds(m)} commandes les plus simples sur 5. ${Math.round(F.BUILD * F.speed(m))} s par PC.`
+      : t.id === 'transport' ? `${F.load(m)} appareil${F.load(m) > 1 ? 's' : ''} par trajet de ${Math.round(F.tripTime(m))} s.`
+      : `${m.done} réparation${m.done > 1 ? 's' : ''}. Sait réparer : ${names(F.skills(s, m)) || 'rien encore'}.`;
+    const up = (stat, label) => { const l = m[stat] || 0, price = F.UPCOST[l]; return price === undefined ? `<span class="mute">${label} max</span>` : btn(`ameliorer:${t.id}.${stat}`, `${label} niv. ${l + 2} : <span class="num">${price} €</span>`, '', s.money < price); };
+    return `<li><div><h3>${title}</h3><p class="mute">${does}</p></div><div class="acts">${up('fast', 'Vitesse')}${up('know', t.id === 'transport' ? 'Charge' : 'Savoir')}</div></li>`;
+  }
   talk(name, text, answers) { this.hud.hidden = false; this.aim(null); this.talkEl.hidden = false; this.talkEl.innerHTML = `<h3>${name}</h3><p>${text}</p><div class="acts">${answers.map(([a, t], i) => btn(a, `<span class="mute">${i + 1}</span> ${t}`, i ? '' : 'main')).join('')}</div>`; }
   ordi(s, tab = this.tab || 'outils') {
     this.tab = tab; const pro = s.ups.includes('entreprise'), tabs = `<nav class="acts tabs">${[['outils', 'Outils'], ['creer', 'Créer'], ...(pro ? [['contrats', 'Contrats'], ['equipe', 'Équipe']] : [])].map(([k, t]) => `<button class="btn" data-do="ordi:${k}" aria-pressed="${k === tab}">${t}</button>`).join('')}</nav>`, shut = `<div class="acts">${btn('boutique', 'Fermer', 'main')}</div>`, days = `<p>Caisse <span class="num">${s.money} €</span>, réputation <span class="num">${s.rep}</span></p>`;
@@ -48,7 +58,7 @@ export class UI {
         <p class="mute">Tu paies les pièces à la commande. Une fois l’appareil prêt, pose-le dans la vitrine côté rue et fixe son prix.${s.sold ? ` Déjà vendus : ${s.sold}.` : ''}</p>${shut}</div>`); }
     if (pro && tab === 'contrats') { const d = s.deal, c = d && F.contract(d.k), n = d?.done.filter(Boolean).length;
       return this.show(`<div class="sheet mid">${tabs}<h2>Contrats</h2>${days}<ul class="shop">${d ? lot(c, `<span class="num">${n} sur ${c.count}</span>`) : F.offers(s).map((x) => lot(x, btn('signer:' + x.k, 'Signer'))).join('')}</ul><p class="mute">${d ? 'Prends les appareils dans la caisse, à gauche de l’établi, et remets-les réparés. Aucun délai.' : 'Un contrat à la fois, sans délai ni pénalité. Chaque appareil est payé dès qu’il est rendu.'}</p>${shut}</div>`); }
-    if (pro && tab === 'equipe') return this.show(`<div class="sheet mid">${tabs}<h2>Équipe</h2>${days}<ul class="shop">${TEAM.map((t, i) => { const m = s.team[i], can = m && F.skills(s, m); return `<li><div><h3>${t.name}</h3><p class="mute">${m ? `${m.done} réparation${m.done > 1 ? 's' : ''}. Sait réparer : ${can.map((k) => KINDS[k].name.toLowerCase()).join(', ') || 'rien encore'}.` : t.desc}</p></div>${m ? '<span class="mute">Embauché</span>' : btn('embaucher:' + t.id, `<span class="num">${t.price} €</span>`, '', i !== s.team.length || s.money < t.price)}</li>`; }).join('')}</ul><p class="mute">Ils gardent 40 % de la main-d’œuvre de leurs réparations. Ils se servent seuls dans la caisse du contrat ; pour un appareil de client, apporte-le à leur poste. Un nouveau type d’appareil s’apprend toutes les quatre réparations, si tu en as déjà réparé un toi-même.</p>${shut}</div>`);
+    if (pro && tab === 'equipe') return this.show(`<div class="sheet mid">${tabs}<h2>Équipe</h2>${days}<ul class="shop">${[...TEAM, ...CREW].map((t, i) => this.staffLine(s, t, i)).join('')}</ul><p class="mute">Réparateurs et monteur gardent 40 % de la main-d’œuvre ; accueil et transport ne coûtent que l’embauche. Pour un appareil de client, apporte-le à un poste ou laisse faire le transport. Un réparateur apprend aussi un type toutes les quatre réparations, si tu en as déjà réparé un toi-même.</p>${shut}</div>`);
     this.show(`<div class="sheet wide"><div>${tabs}<h2>Outils</h2><p>Caisse <span class="num">${s.money} €</span></p><ul class="shop" style="margin-top:12px">${UPGRADES.map((u) => {
       const got = s.ups.includes(u.id), lock = u.after && !s.ups.includes(u.after);
       return `<li><div><h3>${u.name}</h3><p class="mute">${u.desc}${!got && s.rep < (u.rep || 0) ? ` Réputation ${u.rep} requise.` : ''}</p></div>${got ? '<span class="mute">Acheté</span>' : btn('acheter:' + u.id, `<span class="num">${u.price} €</span>`, '', lock || s.money < u.price || s.rep < (u.rep || 0))}</li>`;
