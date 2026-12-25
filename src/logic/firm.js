@@ -66,7 +66,7 @@ export function hire(save, id) {
   save.money -= t.price; if (i < 0) save.crew.push({ id, left: 0 }); else save.team.push({ id, done: 0, left: 0 }); return yes;
 }
 export function upgrade(save, id, stat) {
-  const m = member(save, id); if (!m || !['fast', 'know'].includes(stat)) return no('Impossible.');
+  const m = member(save, id); if (!m || !['fast', 'know'].includes(stat) || id === 'accueil' && stat === 'know') return no('Impossible.');
   const l = m[stat] || 0, price = UPCOST[l]; if (price === undefined) return no('Déjà au niveau maximum.');
   if (save.money < price) return no('Pas encore assez d’argent.');
   save.money -= price; m[stat] = l + 1; return yes;
@@ -78,6 +78,7 @@ export const span = (m, kind) => TIME[kind] * (1 - Math.min(0.4, m.done * 0.02))
 function give(save, j, i) {
   const m = save.team[i]; if (!m || !j || at(save, 'team', i)) return no('Impossible.');
   const kind = j.phone.kind, who = person(m.id).name;
+  if (j.by) return no('Déjà réparé : range-le ou rends-le.');
   if (KINDS[kind].build) return no('Un montage de zéro, sur mesure ou à toi, ne se confie pas aux réparateurs.');
   if (!skills(save, m).includes(kind)) return no(learnt(m).includes(kind) ? `Répare d’abord un appareil de ce type : ${KINDS[kind].name}.` : `${who} ne connaît pas encore : ${KINDS[kind].name}.`);
   j.place = 'team'; j.slot = i; m.left = span(m, kind); return yes;
@@ -104,14 +105,12 @@ function assembled(j) {
   for (const [id, s] of Object.entries(ph.parts)) { s.in = true; s.screws = s.screws.map(() => true); s.plug = !!KINDS.mont.parts[id].plug; s.glue = !!KINDS.mont.parts[id].glue; }
   ph.build = { ...cheapest(NEEDS.indexOf(orderOf(j).need)) }; ph.soft = null; ph.paste = 'ok'; j.phone = ph;
 }
-/* accueil : ce qu'elle accepte, selon son niveau */
-const TAKES = [['tel', 'smart', 'tab'], ['tel', 'smart', 'tab', 'lap', 'pc'], ['tel', 'smart', 'tab', 'lap', 'pc', 'mont']];
-export const takes = (m) => TAKES[m.know || 0];
+/* accueil : elle prend toutes les commandes ; seule la place l'arrête */
 export const GREET = 15;
 export const greetTime = (m) => GREET * speed(m);
 const unfit = (j) => problems(j.phone).length > 0 || !!j.phone.build && !!lacks(j.phone.build, orderOf(j).need);
 const slotIn = (save, place) => Array.from({ length: SLOTS }, (_, k) => k).find((k) => !at(save, place, k));
-/* c : le client au comptoir { n, lv, back, buy } ; null si elle ne peut rien faire pour lui */
+/* c : le client au comptoir { n, lv, back, buy } ; { type: 'plein' } s'il n'y a plus de place, null si ce client n'est pas pour elle */
 export function greet(save, c) {
   const m = member(save, 'accueil'); if (!m || c.buy) return null;
   if (c.back) {
@@ -119,54 +118,77 @@ export function greet(save, c) {
     return { type: 'rendu', ...deliver(save, c.n, j) };
   }
   const slot = slotIn(save, 'todo');
-  if (c.n !== save.next || slot === undefined || busy(save) >= SLOTS - 1 /* une place reste au joueur */ || !takes(m).includes(order(c.n, c.lv).device)) return null;
+  if (c.n !== save.next) return null;
+  if (slot === undefined || busy(save) >= SLOTS - 1 /* une place reste au joueur */) return { type: 'plein' };
   accept(save, c.lv, 'todo', slot); return { type: 'pris', n: c.n };
 }
 /* transport : ce qu'il y a à porter, un déplacement à la fois */
 export const TRIP = 12;
 export const tripTime = (m) => TRIP * speed(m);
 export const load = (m) => 1 + (m.know || 0);
-/* prochaine chose à porter : { j, to : 'ready' | 'monteur' | rang du réparateur, go } ou null */
-export function errand(save, atBench) {
+/* courses à faire, la plus urgente d'abord : vider les postes, puis les remplir. taken : objets et postes déjà pris par l'autre transporteur.
+   { key, dest, from, to, j (null : appareil encore dans la caisse), go } ; from/to : 'todo', 'ready', 'bench', 'crate', 'monteur' ou rang du réparateur */
+export const PORTERS = ['transport', 'transport2'];
+export const finished = (save, j) => !!j?.by && !(member(save, j.place === 'crew' ? 'monteur' : save.team[j.slot]?.id)?.left > 0);
+export function errands(save, atBench, taken = new Set()) {
+  const out = [], add = (key, dest, from, to, j, go) => { if (!taken.has(key) && !(dest && taken.has(dest))) out.push({ key, dest, from, to, j, go }); };
+  const shelve = (j, from) => {
+    if (inLot(j.n)) return !unfit(j) && add(`j${j.n}`, null, from, 'crate', j, () => ({ type: 'lot', model: orderOf(j).model, ...settle(save, j) }));
+    const slot = slotIn(save, 'ready'); if (j.own || unfit(j) || slot === undefined) return;
+    add(`j${j.n}`, null, from, 'ready', j, () => { if (j.phone.ext) for (const k of Object.keys(j.phone.ext)) j.phone.ext[k] = false; j.place = 'ready'; j.slot = slot; });
+  };
+  for (const j of save.jobs) if ((j.place === 'team' || j.place === 'crew') && finished(save, j)) shelve(j, j.place === 'crew' ? 'monteur' : j.slot);
+  const free = (m, i) => !at(save, 'team', i) && !taken.has(`d${i}`);
   for (const j of save.jobs) {
     if (j.place !== 'todo' && !(j.place === 'bench' && !atBench)) continue;
-    const fixed = !j.own && !inLot(j.n) && !unfit(j), shelf = slotIn(save, 'ready');
-    if (fixed && shelf !== undefined) return { j, to: 'ready', go: () => { if (j.phone.ext) for (const k of Object.keys(j.phone.ext)) j.phone.ext[k] = false; j.place = 'ready'; j.slot = shelf; } };
+    if (!unfit(j) && !j.own) { shelve(j, j.place); continue; }
     if (j.place !== 'todo') continue;
-    if (j.phone.kind === 'mont') { const m = member(save, 'monteur'); if (m && !at(save, 'crew', 0) && !j.own && !j.phone.build && NEEDS.indexOf(orderOf(j).need) < builds(m)) return { j, to: 'monteur', go: () => commit(save, j) }; continue; }
-    const i = save.team.findIndex((m, k) => !at(save, 'team', k) && !KINDS[j.phone.kind].build && skills(save, m).includes(j.phone.kind));
-    if (i >= 0) return { j, to: i, go: () => give(save, j, i) };
+    if (j.phone.kind === 'mont') { const m = member(save, 'monteur'); if (m && !at(save, 'crew', 0) && !j.own && !j.phone.build && NEEDS.indexOf(orderOf(j).need) < builds(m)) add(`j${j.n}`, 'dm', 'todo', 'monteur', j, () => { commit(save, j); }); continue; }
+    const i = save.team.findIndex((m, k) => free(m, k) && !KINDS[j.phone.kind].build && skills(save, m).includes(j.phone.kind));
+    if (i >= 0) add(`j${j.n}`, `d${i}`, 'todo', i, j, () => { give(save, j, i); });
   }
-  return null;
+  if (crate(save).length) save.team.forEach((m, i) => {
+    if (free(m, i) && skills(save, m).includes(contract(save.deal.k).device)) add(`c${i}`, `d${i}`, 'crate', i, null, () => { if (pull(save, 'team', i).ok) m.left = span(m, at(save, 'team', i).phone.kind); });
+  });
+  return out;
 }
 function mend(j) {
   const o = orderOf(j), ph = newPhone(null, o.device);
   for (const [id, s] of Object.entries(ph.parts)) s.fresh = id === o.fault || j.phone.parts[id].fresh;
   j.phone = ph; j.hint = null;
 }
-/* fait avancer l'équipe de dt secondes ; renvoie ce qui vient de se passer. atBench : le joueur travaille à l'établi */
+/* ce qu'un transporteur prend en un trajet : sa course, puis d'autres dans le même sens (mêmes salles de départ et d'arrivée), jamais celles de l'autre */
+const back = (k) => typeof k === 'number' || k === 'monteur' || k === 'crate';
+const same = (a, b) => back(a.from) === back(b.from) && back(a.to) === back(b.to) && (a.from === 'crate') === (b.from === 'crate');
+export const takenBy = (save, id) => new Set(PORTERS.filter((x) => x !== id).flatMap((x) => member(save, x)?.job?.slice(0, 2) || []).filter(Boolean));
+export function cargo(save, id, atBench) {
+  const m = member(save, id), list = errands(save, atBench, takenBy(save, id)), first = list.find((e) => e.key === m.job?.[0]);
+  return first ? [first, ...list.filter((e) => e !== first && same(e, first))].slice(0, load(m)) : [];
+}
+/* fait avancer l'équipe de dt secondes ; renvoie ce qui vient de se passer. atBench : le joueur travaille à l'établi.
+   Rien ne bouge tout seul : un appareil fini reste au poste jusqu'à ce qu'un transporteur ou le joueur le prenne. */
 export function work(save, dt, atBench = false) {
   const out = [];
   save.team.forEach((m, i) => {
-    let j = at(save, 'team', i);
-    if (!j) { if (crate(save).length && skills(save, m).includes(contract(save.deal.k).device)) { pull(save, 'team', i); j = at(save, 'team', i); m.left = span(m, j.phone.kind); out.push({ who: m.id, type: 'prend' }); } return; }
-    if (!j.by || m.left > 0) { m.left = Math.max(0, m.left - dt); if (m.left) return; const n = learnt(m).length; mend(j); j.by = m.id; m.done++; if (learnt(m).length > n) out.push({ who: m.id, type: 'apprend', kind: learnt(m).at(-1) }); }
-    const model = orderOf(j).model;
-    if (inLot(j.n)) { out.push({ who: m.id, type: 'lot', model, ...settle(save, j) }); return; }
-    const slot = slotIn(save, 'ready'); if (slot === undefined) return; // étagère pleine : l'appareil attend à son poste
-    j.place = 'ready'; j.slot = slot; out.push({ who: m.id, type: 'pret', model, n: j.n });
+    const j = at(save, 'team', i); if (!j || j.by && !(m.left > 0)) return;
+    m.left = Math.max(0, m.left - dt); if (m.left) return;
+    const n = learnt(m).length; mend(j); j.by = m.id; m.done++; out.push({ who: m.id, type: 'fini', n: inLot(j.n) ? null : j.n });
+    if (learnt(m).length > n) out.push({ who: m.id, type: 'apprend', kind: learnt(m).at(-1) });
   });
   const b = member(save, 'monteur'), pc = at(save, 'crew', 0);
-  if (b && pc) {
-    if (!pc.by || b.left > 0) { b.left = Math.max(0, b.left - dt); if (!b.left) { assembled(pc); pc.by = b.id; } }
-    const slot = slotIn(save, 'ready');
-    if (!b.left && slot !== undefined) { pc.place = 'ready'; pc.slot = slot; out.push({ who: b.id, type: 'pret', n: pc.n }); }
-  }
-  const t = member(save, 'transport');
-  if (t) {
-    if (!errand(save, atBench)) t.left = 0;
-    else if (!t.left) t.left = tripTime(t);
-    else if (!(t.left = Math.max(0, t.left - dt))) { let n = 0; for (let go; n < load(t) && (go = errand(save, atBench)); n++) go.go(); out.push({ who: t.id, type: 'porte' }); }
+  if (b && pc && (!pc.by || b.left > 0)) { b.left = Math.max(0, b.left - dt); if (!b.left) { assembled(pc); pc.by = b.id; out.push({ who: b.id, type: 'fini', n: pc.n }); } }
+  const porters = PORTERS.map((id) => member(save, id)).filter(Boolean);
+  for (const t of porters) {
+    const taken = takenBy(save, t.id);
+    const list = errands(save, atBench, taken), kept = t.job && list.find((e) => e.key === t.job[0]), e = kept || list[0];
+    if (!e) { t.left = 0; delete t.job; continue; }
+    t.job = [e.key, e.dest, e.from, e.to];
+    if (!kept || !t.left) { t.left = tripTime(t); out.push({ who: t.id, type: 'part', n: e.j && !inLot(e.j.n) ? e.j.n : null, to: e.to }); continue; }
+    if ((t.left = Math.max(0, t.left - dt))) continue;
+    // une course à la fois, liste relue à chaque fois : étagère et postes changent
+    for (let n = 0, x = e; x && n < load(t); n++, x = errands(save, atBench, taken).find((y) => same(y, e))) { const r = x.go(); if (r) out.push({ who: t.id, ...r }); }
+    delete t.job;
+    out.push({ who: t.id, type: 'porte' });
   }
   return out;
 }
@@ -175,7 +197,11 @@ export function cleanFirm(raw, s, int) {
   s.deals = int(raw.deals); if (!s.ups.includes('entreprise')) return;
   const left = (m) => (m.left > 0 && m.left < 200 ? +m.left : 0), lv = (m) => Object.fromEntries(['fast', 'know'].filter((k) => m[k] === 1 || m[k] === 2).map((k) => [k, m[k]]));
   if (Array.isArray(raw.team)) for (const t of TEAM) { const m = raw.team.find((x) => x?.id === t.id); if (!m) break; s.team.push({ id: t.id, done: int(m.done), left: left(m), ...lv(m) }); }
-  if (Array.isArray(raw.crew)) for (const m of raw.crew) if (CREW.some((t) => t.id === m?.id) && !member(s, m.id)) s.crew.push({ id: m.id, left: left(m), ...lv(m) });
+  if (Array.isArray(raw.crew)) for (const m of raw.crew) {
+    if (!CREW.some((t) => t.id === m?.id) || member(s, m.id)) continue;
+    const stats = lv(m); if (m.id === 'accueil' && stats.know) { s.money += UPCOST.slice(0, stats.know).reduce((t, v) => t + v, 0); delete stats.know; } // ancien « Savoir » de l'accueil, devenu inutile : remboursé
+    s.crew.push({ id: m.id, left: left(m), ...stats, ...(PORTERS.includes(m.id) && Array.isArray(m.job) && { job: m.job.slice(0, 4) }) });
+  }
   const c = offers(s).find((x) => x.k === raw.deal?.k), d = raw.deal?.done;
   if (c && Array.isArray(d)) { const done = Array.from({ length: c.count }, (_, u) => d[u] === true); if (done.includes(false)) s.deal = { k: c.k, done }; }
 }

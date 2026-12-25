@@ -10,14 +10,15 @@ import { glow } from './computers.js';
 export const ROOM = { x0: -4, x1: 4, z0: -4.5, z1: 3.5, h: 3.1 };
 export const DOOR = { x: 2.2, z: 3.5, w: 1.05 };
 export const SEAT = { x: 3.6, z: 1.75, y: 0.46, at: [1.4, 2.1] }; // banc d'attente et ses places (z)
+export const BACK = { x: -2.5, z: -4.6, w: 1.05 }; // porte de l'arrière-salle, où travaillent réparateurs et monteur
 export const SPOT = { x: 0.3, z: 1.45 };       // où le client attend, devant le comptoir
 /* emprises au sol infranchissables : [x0, x1, z0, z1] */
 export const WALLS = [
-  [-4.2, -4, -4.6, 3.6], [4, 4.2, -4.6, 3.6], [-4.2, 4.2, -4.7, -4.5],
+  [-4.2, -4, -9.2, 3.6], [4, 4.2, -9.2, 3.6], [-4.2, BACK.x - BACK.w / 2, -4.7, -4.5], [BACK.x + BACK.w / 2, 4.2, -4.7, -4.5], [-4.2, 4.2, -9.2, -9],
   [-4.2, DOOR.x - DOOR.w / 2, 3.42, 3.58], [DOOR.x + DOOR.w / 2, 4.2, 3.42, 3.58],
   [-4, 1.9, 0.25, 0.95], [-1.2, 2.6, -4.5, -3.65], [-4, -3.5, -3.7, -0.5], [3.45, 4, -4.5, -3.3], [3.34, 4, 1.05, 2.45], [-4, 1.05, 2.86, 3.42],
 ];
-export const CRATE = { x: -1.82, z: -4.08 }, DESKS = [{ x: 2.95, z: -2.45 }, { x: 2.95, z: -0.95 }, { x: 0.6, z: -2.3 }]; // le dernier : monteur, au milieu, loin de l'ordinateur du comptoir
+export const CRATE = { x: -3.3, z: -8.4 }, DESKS = [{ x: 2.7, z: -5.8 }, { x: 2.7, z: -7.8 }, { x: 0.3, z: -7.8 }]; // arrière-salle ; le dernier : monteur
 const b = (w, h, d, m, x, y, z, r = 0.008) => box(w, h, d, m, x, y, z, r);
 const stand = (i) => ({ x: -3.62 + i * 0.86, y: 0.7, z: 3.1 }); // places de la vitrine
 const slotAt = (place, i) => ({ x: -3.72, y: 0.72 + Math.floor(i / 2) * 0.5, z: (place === 'todo' ? -3.25 : -1.65) + (i % 2) * 0.55 });
@@ -58,7 +59,13 @@ export function crateBox(c, left) {
   for (let i = 0; i < Math.min(left, pc ? 3 : 4); i++) { const o = mini(m); o.position.set(pc ? -0.26 + i * 0.26 : 0, pc ? 0.04 : 0.16, pc ? 0 : -0.18 + i * 0.12); if (!pc) o.rotation.x = -0.12; g.add(o); }
   g.position.set(CRATE.x, 0, CRATE.z); return g;
 }
-/* poste d'un employé, à droite : bureau à panneau plein, l'employé derrière, face à la salle */
+/* chariot du transporteur, poussé devant lui : plateau à 0,75 m */
+export function trolley() {
+  const g = new THREE.Group();
+  g.add(b(0.5, 0.03, 0.4, mat.steel, 0, 0.73, 0), b(0.5, 0.03, 0.4, mat.steel, 0, 0.25, 0), b(0.5, 0.03, 0.03, mat.dark, 0, 0.92, -0.22), ...[-0.23, 0.23].flatMap((x) => [b(0.025, 0.2, 0.025, mat.dark, x, 0.83, -0.21), ...[-0.17, 0.17].flatMap((z) => [b(0.025, 0.66, 0.025, mat.dark, x, 0.4, z), cyl(0.045, 0.03, mat.rubber, x, 0.045, z).rotateZ(Math.PI / 2)])]));
+  return weld(g);
+}
+/* poste d'un employé, dans l'arrière-salle : bureau à panneau plein, l'employé derrière, face à la salle */
 export function staffDesk(i) {
   const g = new THREE.Group(), { x, z } = DESKS[i];
   g.add(b(0.66, 0.04, 1.25, mat.wood, x, 0.9, z), b(0.03, 0.86, 1.17, mat.wall, x - 0.27, 0.45, z), ...[-0.59, 0.59].map((k) => b(0.58, 0.88, 0.04, mat.dark, x, 0.44, z + k)), b(0.4, 0.006, 0.66, mat.rubber, x, 0.923, z), ...[0, 1, 2].map((k) => cyl(0.009, 0.15, k % 2 ? mat.red : mat.yellow, x - 0.2, 1.0, z - 0.5 + k * 0.03)), cyl(0.04, 0.1, mat.dark, x - 0.2, 0.97, z - 0.47), cyl(0.07, 0.02, mat.dark, x + 0.1, 0.93, z + 0.52), cyl(0.009, 0.34, mat.steel, x + 0.1, 1.1, z + 0.52), b(0.1, 0.025, 0.2, mat.dark, x + 0.08, 1.27, z + 0.44));
@@ -95,9 +102,19 @@ export function buildShop(scene) {
   floorT.wrapS = floorT.wrapT = THREE.RepeatWrapping; floorT.repeat.set(5, 5);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), M(0xffffff, 0.55, 0, { map: floorT })); floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0.001, -0.5); floor.receiveShadow = true; g.add(floor);
   // murs, plinthes, soubassement, plafond et dalles lumineuses
-  g.add(b(0.2, 3.1, 8.2, wall, -4.1, 1.55, -0.5), b(0.2, 3.1, 8.2, wall, 4.1, 1.55, -0.5), b(8.4, 3.1, 0.2, wall, 0, 1.55, -4.6), b(8.4, 0.12, 8.2, ceil, 0, 3.16, -0.5));
-  for (const [w, d, x, z] of [[0.03, 8, -3.985, -0.5], [0.03, 8, 3.985, -0.5], [8, 0.03, 0, -4.485]]) g.add(b(w, 1, d, low, x, 0.5, z));
-  for (const [w, d, x, z] of [[0.05, 8, -3.97, -0.5], [0.05, 8, 3.97, -0.5], [8, 0.05, 0, -4.47]]) g.add(b(w, 0.1, d, frame, x, 0.05, z), b(w, 0.035, d, wood, x, 1.01, z), b(w * (w < 1 ? 1.4 : 1), 0.07, d * (d < 1 ? 1.4 : 1), ceil, x, 3.06, z));
+  g.add(b(0.2, 3.1, 8.2, wall, -4.1, 1.55, -0.5), b(0.2, 3.1, 8.2, wall, 4.1, 1.55, -0.5), b(8.4, 0.12, 8.2, ceil, 0, 3.16, -0.5));
+  const span = (x0, x1, h, y, d, m, z) => g.add(b(x1 - x0, h, d, m, (x0 + x1) / 2, y, z)), L0 = BACK.x - BACK.w / 2, R0 = BACK.x + BACK.w / 2; // morceaux du mur percé
+  span(-4.2, L0, 3.1, 1.55, 0.2, wall, BACK.z); span(R0, 4.2, 3.1, 1.55, 0.2, wall, BACK.z); span(L0, R0, 0.8, 2.7, 0.2, wall, BACK.z);
+  for (const [x0, x1] of [[-4, L0], [R0, 4]]) { span(x0, x1, 1, 0.5, 0.03, low, -4.485); span(x0, x1, 0.1, 0.05, 0.05, frame, -4.47); span(x0, x1, 0.035, 1.01, 0.05, wood, -4.47); }
+  span(-4, 4, 0.07, 3.06, 0.07, ceil, -4.47);
+  for (const x of [L0, R0]) g.add(b(0.07, 2.3, 0.24, frame, x, 1.15, BACK.z)); span(L0, R0, 0.07, 2.3, 0.24, frame, BACK.z);
+  g.add(sign(0.9, 0.18, 500, 100, plate('Réparateurs', 58), BACK.x, 2.47, -4.49));
+  { const t = floorT.clone(); t.repeat.set(5, 2.8); const f = new THREE.Mesh(new THREE.PlaneGeometry(8, 4.5), M(0xffffff, 0.55, 0, { map: t })); f.rotation.x = -Math.PI / 2; f.position.set(0, 0.001, -6.75); f.receiveShadow = true; g.add(f); }
+  g.add(b(0.2, 3.1, 4.5, wall, -4.1, 1.55, -6.85), b(0.2, 3.1, 4.5, wall, 4.1, 1.55, -6.85), b(8.4, 3.1, 0.2, wall, 0, 1.55, -9.1), b(8.4, 0.12, 4.5, ceil, 0, 3.16, -6.85));
+  for (const x of [-2, 2]) { g.add(b(1.3, 0.05, 0.3, frame, x, 3.07, -6.8)); const l = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.02, 0.22), lampM); l.position.set(x, 3.04, -6.8); g.add(l); }
+  const back = new THREE.Group(); back.position.set(L0, 0, BACK.z); back.add(b(BACK.w - 0.06, 2.24, 0.05, mat.pale, BACK.w / 2, 1.13, 0), ...[-0.05, 0.05].map((z) => cyl(0.014, 0.16, mat.steel, BACK.w - 0.14, 1.05, z))); weld(back); root.add(back);
+  for (const [w, d, x, z] of [[0.03, 8, -3.985, -0.5], [0.03, 8, 3.985, -0.5]]) g.add(b(w, 1, d, low, x, 0.5, z));
+  for (const [w, d, x, z] of [[0.05, 8, -3.97, -0.5], [0.05, 8, 3.97, -0.5]]) g.add(b(w, 0.1, d, frame, x, 0.05, z), b(w, 0.035, d, wood, x, 1.01, z), b(w * (w < 1 ? 1.4 : 1), 0.07, d * (d < 1 ? 1.4 : 1), ceil, x, 3.06, z));
   for (const [x, z] of [[-2, -2.6], [2, -2.6], [-2, 1.9], [2, 1.9]]) { g.add(b(1.3, 0.05, 0.3, frame, x, 3.07, z)); const l = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.02, 0.22), lampM); l.position.set(x, 3.04, z); g.add(l); }
 
   /* devanture : soubassement, montants, vitres, bandeau, enseigne, store, porte */
@@ -172,9 +189,9 @@ export function buildShop(scene) {
   for (let q = 0; q < 36; q++) g.add(cyl(0.004, 0.12, mat.steel, 3.91, 1.312 + Math.floor(q / 9) * 0.32, -1.65 + (q % 9) * 0.31, 0.004, 8).rotateZ(Math.PI / 2));
   // affiches, horloge, extincteur, interrupteur
   g.add(sign(0.5, 0.7, 500, 700, (c, w, h) => { c.fillStyle = '#d9d3bd'; c.fillRect(0, 0, w, h); c.fillStyle = '#2f5560'; c.fillRect(40, 40, w - 80, 380); c.strokeStyle = '#d9d3bd'; c.lineWidth = 10; c.strokeRect(180, 90, 140, 280); c.beginPath(); c.moveTo(180, 190); c.lineTo(240, 230); c.lineTo(215, 260); c.lineTo(320, 320); c.stroke(); c.fillStyle = '#1b2a30'; c.font = "600 58px 'Familjen Grotesk', sans-serif"; c.fillText('Réparer', 40, 510); c.fillText('avant de jeter', 40, 580); c.font = "500 28px 'Familjen Grotesk', sans-serif"; c.fillText('Devis gratuit au comptoir', 40, 640); }, 3.973, 1.85, 1.9, -Math.PI / 2), b(0.02, 0.74, 0.54, frame, 3.985, 1.85, 1.9));
-  { const t = new Date(), H = new THREE.Group(), hand = (l, w, a, z) => { const p = new THREE.Group(); p.add(cube(w, l, 0.004, mat.dark, 0, l / 2, z)); p.rotation.z = -a; return p; }; H.add(cyl(0.17, 0.03, frame, 0, 0, 0).rotateX(Math.PI / 2), sign(0.31, 0.31, 256, 256, (c) => { c.fillStyle = '#e6e4da'; c.beginPath(); c.arc(128, 128, 126, 0, 7); c.fill(); c.fillStyle = '#1b2a30'; for (let i = 0; i < 60; i++) { c.save(); c.translate(128, 128); c.rotate(i * Math.PI / 30); c.fillRect(i % 5 ? -1 : -3, -118, i % 5 ? 2 : 6, i % 5 ? 8 : 20); c.restore(); } }, 0, 0, 0.0165), hand(0.08, 0.01, (t.getHours() % 12 + t.getMinutes() / 60) * Math.PI / 6, 0.02), hand(0.12, 0.007, t.getMinutes() * Math.PI / 30, 0.024)); H.position.set(-2.6, 2.35, -4.47); g.add(H); }
-  g.add(cyl(0.07, 0.4, mat.red, -2.05, 1.05, -4.38), lathe([[0.07, 0], [0.05, 0.05], [0.02, 0.07], [0.02, 0.1], [0, 0.1]], mat.red, -2.05, 1.25, -4.38), b(0.1, 0.02, 0.03, mat.dark, -2.03, 1.36, -4.38), tube([[-2.05, 1.33, -4.34], [-1.95, 1.28, -4.32], [-1.95, 1.05, -4.32]], 0.009, mat.dark, 16), b(0.08, 0.1, 0.002, mat.label, -2.05, 1.05, -4.309));
-  for (const [x, y] of [[-2.9, 0.35], [2.75, 0.35], [2.75, 1.25]]) g.add(b(0.085, 0.085, 0.012, mat.white, x, y, -4.468, 0.006), ...(y < 1 ? [cyl(0.026, 0.006, mat.label, x, y, -4.461).rotateX(Math.PI / 2), cyl(0.004, 0.003, mat.chip, x - 0.01, y, -4.457).rotateX(Math.PI / 2), cyl(0.004, 0.003, mat.chip, x + 0.01, y, -4.457).rotateX(Math.PI / 2)] : [b(0.034, 0.05, 0.01, mat.label, x, y, -4.461, 0.004)]));
+  { const t = new Date(), H = new THREE.Group(), hand = (l, w, a, z) => { const p = new THREE.Group(); p.add(cube(w, l, 0.004, mat.dark, 0, l / 2, z)); p.rotation.z = -a; return p; }; H.add(cyl(0.17, 0.03, frame, 0, 0, 0).rotateX(Math.PI / 2), sign(0.31, 0.31, 256, 256, (c) => { c.fillStyle = '#e6e4da'; c.beginPath(); c.arc(128, 128, 126, 0, 7); c.fill(); c.fillStyle = '#1b2a30'; for (let i = 0; i < 60; i++) { c.save(); c.translate(128, 128); c.rotate(i * Math.PI / 30); c.fillRect(i % 5 ? -1 : -3, -118, i % 5 ? 2 : 6, i % 5 ? 8 : 20); c.restore(); } }, 0, 0, 0.0165), hand(0.08, 0.01, (t.getHours() % 12 + t.getMinutes() / 60) * Math.PI / 6, 0.02), hand(0.12, 0.007, t.getMinutes() * Math.PI / 30, 0.024)); H.position.set(-1.45, 2.35, -4.47); g.add(H); }
+  g.add(cyl(0.07, 0.4, mat.red, -1.55, 1.05, -4.38), lathe([[0.07, 0], [0.05, 0.05], [0.02, 0.07], [0.02, 0.1], [0, 0.1]], mat.red, -1.55, 1.25, -4.38), b(0.1, 0.02, 0.03, mat.dark, -1.53, 1.36, -4.38), tube([[-1.55, 1.33, -4.34], [-1.45, 1.28, -4.32], [-1.45, 1.05, -4.32]], 0.009, mat.dark, 16), b(0.08, 0.1, 0.002, mat.label, -1.55, 1.05, -4.309));
+  for (const [x, y] of [[-1.5, 0.35], [2.75, 0.35], [2.75, 1.25]]) g.add(b(0.085, 0.085, 0.012, mat.white, x, y, -4.468, 0.006), ...(y < 1 ? [cyl(0.026, 0.006, mat.label, x, y, -4.461).rotateX(Math.PI / 2), cyl(0.004, 0.003, mat.chip, x - 0.01, y, -4.457).rotateX(Math.PI / 2), cyl(0.004, 0.003, mat.chip, x + 0.01, y, -4.457).rotateX(Math.PI / 2)] : [b(0.034, 0.05, 0.01, mat.label, x, y, -4.461, 0.004)]));
   g.add(b(0.5, 2, 1.1, low, 3.72, 1, -3.9)); for (let i = 0; i < 4; i++) g.add(b(0.02, 0.44, 1.02, wall, 3.46, 0.27 + i * 0.48, -3.9), b(0.03, 0.02, 0.2, mat.steel, 3.44, 0.36 + i * 0.48, -3.9));
   for (const x of [3.42, 3.56, 3.7]) g.add(b(0.12, 0.04, 1.36, wood, x, SEAT.y - 0.02, SEAT.z)); for (const y of [0.64, 0.79]) g.add(b(0.03, 0.12, 1.36, wood, 3.82, y, SEAT.z)); // banc à lattes et dossier
   for (const z of [-0.56, 0.56]) g.add(b(0.4, 0.035, 0.05, frame, 3.57, SEAT.y - 0.055, SEAT.z + z), b(0.04, 0.42, 0.05, frame, 3.4, 0.21, SEAT.z + z), b(0.04, 0.86, 0.05, frame, 3.85, 0.43, SEAT.z + z), b(0.4, 0.03, 0.05, frame, 3.62, 0.12, SEAT.z + z));
@@ -201,10 +218,11 @@ export function buildShop(scene) {
 
   /* lumières : intérieur chaud, soir dehors */
   scene.add(new THREE.HemisphereLight(0xb9cdd6, 0x4a3a2c, 0.7));
-  { const l = new THREE.PointLight(0xffe0b4, 21, 11, 1.7); l.position.set(0.3, 2.2, -1.6); scene.add(l); } // une seule lampe intérieure : chaque lampe coûte environ 2 ms par image
+  { const l = new THREE.PointLight(0xffe0b4, 21, 11, 1.7); l.position.set(0.3, 2.2, -1.6); scene.add(l); } // une lampe par salle : chaque lampe coûte environ 2 ms par image
+  { const l = new THREE.PointLight(0xffe0b4, 16, 9, 1.7); l.position.set(0, 2.4, -6.8); scene.add(l); }
   const key = new THREE.SpotLight(0xffe2ba, 45, 12, 1.05, 0.8, 1.7); key.position.set(-0.4, 3, 1.7); key.target.position.set(-0.2, 0, 1.2); key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.camera.near = 0.3; key.shadow.camera.far = 9; key.shadow.bias = -0.0008; key.shadow.normalBias = 0.02; scene.add(key, key.target);
   const street = new THREE.PointLight(0xffc98a, 40, 16, 1.7); street.position.set(-3, 4.2, 7.2); scene.add(street);
   const sky = tex(16, 256, (c, w, h) => { const q = c.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#0f1b27'); q.addColorStop(0.55, '#2c4152'); q.addColorStop(0.8, '#8a7466'); q.addColorStop(1, '#3a3a3c'); c.fillStyle = q; c.fillRect(0, 0, w, h); });
   scene.background = sky;
-  return { door, slots, bench: { x: 0.6, y: 0.98, z: -4 }, pc };
+  return { door, back, slots, bench: { x: 0.6, y: 0.98, z: -4 }, pc };
 }

@@ -32,7 +32,7 @@ const LAP = {
   ram:      { name: 'Barrette de RAM', price: 30, screws: [], needs: ['dos'] },
   disque:   { name: 'SSD',           price: 45, screws: [[10.4, -0.7]], needs: ['dos'] },
   ventilo:  { name: 'Ventilateur',   price: 18, screws: [[-11.3, -7], [-6.7, -2.6]], plug: [-8, -1.3], needs: ['dos'] },
-  radiateur: { name: 'Radiateur',    price: 24, screws: [[-3.3, -6.4], [0.1, -6.4], [-3.3, -3], [0.1, -3]], needs: ['dos'] },
+  radiateur: { name: 'Radiateur',    price: 24, screws: [[-3.4, -6.75], [0.1, -6.75], [-3.4, -3], [0.1, -3]], needs: ['dos'] },
   port:     { name: 'Prise de charge', price: 16, screws: [[10.1, -7.4]], plug: [8.2, -7.2], needs: ['dos'] },
   hp:       { name: 'Haut-parleurs', price: 14, screws: [[-11.4, 3.4], [11.4, 3.4]], plug: [-10.2, 1.2], needs: ['dos'] },
   clavier:  { name: 'Clavier',       price: 38, screws: [], plug: [-5.5, 1], needs: ['dos', 'batterie'] },
@@ -50,7 +50,7 @@ const PC = {
 /* PC sur mesure : mêmes emplacements, plus la carte mère et le processeur. on : pièce qui porte celle-ci. to : pièce où va son câble. */
 const MONT = {
   dos:      { ...PC.dos },
-  cm:       { name: 'Carte mère', screws: [[3, -8], [3, 7.8], [-12.2, 7.8], [-8.4, -8]], needs: ['dos', 'cpu', 'radiateur', 'ventilo', 'ram', 'gpu'] },
+  cm:       { name: 'Carte mère', screws: [[3, -8], [3, 7.8], [-12.2, 4.2], [-8.4, -8]], needs: ['dos', 'cpu', 'radiateur', 'ventilo', 'ram', 'gpu'] },
   cpu:      { name: 'Processeur', screws: [], needs: ['dos', 'radiateur', 'ventilo'], on: 'cm' },
   radiateur: { ...PC.radiateur, on: 'cpu' },
   ventilo:  { ...PC.ventilo, on: 'radiateur' },
@@ -113,7 +113,8 @@ export const TEAM = [
 export const CREW = [
   { id: 'accueil', name: 'Léa', role: 'Accueil', price: 600, desc: 'Prend les commandes au comptoir, rend les appareils prêts et encaisse.' },
   { id: 'monteur', name: 'Sami', role: 'Monteur', price: 900, desc: 'Monte de zéro les PC sur mesure des clients.' },
-  { id: 'transport', name: 'Noé', role: 'Transport', price: 500, desc: 'Apporte les appareils aux réparateurs et au monteur, range ceux qui sont finis.' },
+  { id: 'transport', name: 'Noé', role: 'Transport', price: 500, desc: 'Apporte les appareils et la caisse à l’arrière-salle, rapporte ceux qui sont finis.' },
+  { id: 'transport2', name: 'Zoé', role: 'Transport', price: 800, desc: 'Un second chariot : deux courses à la fois.' },
 ];
 export const CLIENTS = ['Mme Roux', 'M. Petit', 'Lina', 'Hugo', 'M. Garnier', 'Inès', 'Mme Blanc', 'Noah', 'M. Faure', 'Chloé'];
 export const MODELS = [

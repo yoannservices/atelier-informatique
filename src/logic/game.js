@@ -255,7 +255,7 @@ export function put(save, place, slot = 0) {
   if (!j) return no('Tu n’as rien en main.');
   if (at(save, place, slot)) return no(place === 'bench' ? 'L’établi est déjà occupé.' : 'Cette place est prise.');
   if (place === 'ready' && isOwn(j.n)) return no('Ta création va en vitrine, côté rue.');
-  if (place === 'ready' && inLot(j.n)) return no('Il va dans la caisse du contrat, à gauche de l’établi.');
+  if (place === 'ready' && inLot(j.n)) return no('Il va dans la caisse du contrat, dans l’arrière-salle.');
   if (j.phone.ext) j.phone.ext = wires(place === 'bench' && save.ups.includes('nappes'));
   j.place = place; j.slot = slot; return yes;
 }

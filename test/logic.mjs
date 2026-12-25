@@ -98,13 +98,13 @@ assert.ok(B.lacks(ok, NEEDS[4])); assert.ok(Object.values(CATALOGUE).every((c) =
   const j = s.jobs[0], o = G.orderOf(j); assert.equal(G.tag(o), `appareil 1 sur ${c.count}`); j.phone = G.newPhone(null, o.device); let gold = s.money; assert.ok(F.giveBack(s).ok); assert.equal(s.money, gold + o.pay); assert.equal(s.deal.done[0], true); same(s);
   assert.equal(F.hire(s, 'karim').ok, false); assert.ok(F.hire(s, 'maya').ok); assert.ok(F.hire(s, 'karim').ok); same(s);
   assert.equal(F.work(s, 1).length, 0); // ne connaît pas encore ce type d'appareil
-  s.team[0].done = s.team[1].done = 12; assert.equal(F.work(s, 1).length, 2); assert.equal(s.jobs.length, 2); assert.notEqual(s.jobs[0].n, s.jobs[1].n); same(s);
+  s.team[0].done = s.team[1].done = 12; assert.equal(F.work(s, 1).length, 0); assert.ok(F.hire(s, 'transport').ok); for (let t = 0; t < 60 && s.jobs.length < 2; t++) F.work(s, 1); assert.equal(s.jobs.length, 2); assert.notEqual(s.jobs[0].n, s.jobs[1].n); same(s);
   const need = c.units.slice(1).reduce((t, u) => { const w = u.pay - (KINDS[c.device].parts[u.fault]?.price || 0); return t + w - Math.round(w * F.SHARE); }, c.bonus); gold = s.money; let end = null;
   for (let t = 0; t < 2000 && s.deal; t++) { end = F.work(s, 1).find((e) => e.end) || end; if (t % 50 === 0) same(s); }
   assert.ok(end); assert.equal(s.money, gold + need); assert.equal(s.rep, 43); assert.equal(s.deals, 1); assert.equal(s.jobs.length, 0); same(s); assert.deepEqual(F.offers(s).map((x) => x.k), [2, 3]);
   // appareil client confié : réparé, rangé, rendu, part de l'employé retirée
   while (G.order(s.next, 5).device !== 'tab') s.next++; s.shelf = []; G.accept(s); assert.match(F.entrust(s, 0).why, /Répare d’abord/); s.shelf = MODELS.filter((m) => m.kind === 'tab').map((m) => m.id); assert.ok(F.entrust(s, 0).ok);
-  const mine = s.jobs[0], q = G.orderOf(mine); let ev = []; for (let t = 0; t < 100 && !ev.length; t++) ev = F.work(s, 1); assert.equal(ev[0].type, 'pret'); assert.deepEqual(G.problems(mine.phone), []); assert.equal(mine.place, 'ready'); same(s);
+  const mine = s.jobs[0], q = G.orderOf(mine); let ev = []; for (let t = 0; t < 100 && !ev.length; t++) ev = F.work(s, 1); assert.equal(ev[0].type, 'fini'); assert.deepEqual(G.problems(mine.phone), []); for (let t = 0; t < 60 && mine.place !== 'ready'; t++) F.work(s, 1); assert.equal(mine.place, 'ready'); same(s);
   assert.equal(G.visitor(s).n, mine.n); G.take(s, 'ready'); gold = s.money; const r = G.deliver(s, mine.n); assert.ok(r.ok); assert.equal(s.money, gold + q.pay - r.cost - Math.round((q.pay - r.cost) * F.SHARE));
   while (G.order(s.next, 5).device !== 'mont') s.next++; G.accept(s); assert.match(F.entrust(s, 0).why, /sur mesure/);
   s.jobs[0].place = 'todo'; F.sign(s, 2); F.pull(s); const evil = JSON.parse(JSON.stringify(s)); evil.jobs.push({ ...evil.jobs[1], n: F.LOT + 9 * 20 }, { ...evil.jobs[1], n: F.LOT + 2 * 20 + 19 }); evil.team.push({ id: 'x' }); assert.deepEqual(G.clean(evil), s); evil.deal.k = 77; assert.equal(G.clean(evil).deal, null);
@@ -164,16 +164,46 @@ for (let k = 0; k < G.SLOTS; k++) { G.accept(rich); G.put(rich, 'todo', k); }
 assert.deepEqual(G.clean(JSON.parse(JSON.stringify(rich))), rich);
 const big = { ...G.fresh(), money: 9999, rep: 30, ups: ['chauffe', 'microscope'] }; for (const id of ['poste', 'portable', 'poste', 'nappes']) assert.equal(G.buy(big, id).ok, id !== 'poste' || big.ups.includes('portable')); assert.equal(G.level(big), 4);
 while (G.order(big.next, 4).device !== 'pc') big.next++; G.accept(big); G.put(big, 'bench'); assert.ok(big.jobs[0].phone.ext.secteur); assert.deepEqual(G.clean(JSON.parse(JSON.stringify(big))).jobs, big.jobs); G.take(big, 'bench'); assert.equal(big.jobs[0].phone.ext.secteur, false);
+// sans transport, un appareil fini reste au poste ; deux transporteurs ne prennent jamais la même course
+{
+  const s = { ...G.fresh(), money: 20000, rep: 40, ups: UPGRADES.map((u) => u.id), shelf: MODELS.map((m) => m.id) }, same = () => assert.deepEqual(G.clean(JSON.parse(JSON.stringify(s))), s);
+  assert.ok(F.hire(s, 'maya').ok); assert.ok(F.hire(s, 'karim').ok);
+  while (G.order(s.next, 1).device !== 'smart') s.next++; assert.ok(G.accept(s, 1, 'todo', 0).ok); while (G.order(s.next, 1).device !== 'smart') s.next++; assert.ok(G.accept(s, 1, 'todo', 1).ok);
+  assert.ok(F.hire(s, 'transport').ok); assert.ok(F.hire(s, 'transport2').ok); F.work(s, 1); same();
+  assert.notEqual(s.crew[0].job[0], s.crew[1].job[0]); assert.notEqual(s.crew[0].job[1], s.crew[1].job[1]);
+  for (let t = 0; t < 30; t++) F.work(s, 1); assert.ok(s.jobs.every((j) => j.place === 'team'));
+  s.crew = []; for (let t = 0; t < 200; t++) F.work(s, 1); assert.ok(s.jobs.every((j) => j.place === 'team' && F.finished(s, j))); same();
+  assert.ok(G.take(s, 'team', 0).ok); assert.match(F.entrust(s, 0).why, /Déjà réparé/); assert.ok(G.put(s, 'ready', 0).ok); same();
+}
+// charge améliorée, deux transporteurs : un trajet n'emporte que des appareils allant dans le même sens
+{
+  const s = { ...G.fresh(), money: 20000, rep: 40, ups: UPGRADES.map((u) => u.id), shelf: MODELS.map((m) => m.id) };
+  for (const id of ['maya', 'karim', 'transport', 'transport2']) assert.ok(F.hire(s, id).ok);
+  for (let k = 0; k < 3; k++) { while (G.order(s.next, 1).device !== 'smart') s.next++; assert.ok(G.accept(s, 1, 'todo', k).ok); }
+  assert.ok(F.upgrade(s, 'transport', 'know').ok); F.work(s, 1);
+  const a = F.cargo(s, 'transport', false), b = F.cargo(s, 'transport2', false); assert.equal(a.length, 2); assert.ok(b.every((e) => a.every((x) => x.key !== e.key)));
+  for (let t = 0; t < 200 && s.jobs.filter((j) => j.place === 'team').length < 2; t++) F.work(s, 1);
+  s.team.forEach((m) => { m.left = 0.5; }); for (let t = 0; t < 300 && s.jobs.some((j) => j.place !== 'ready'); t++) { const before = s.jobs.map((j) => j.place); F.work(s, 1); s.jobs.forEach((j, i) => assert.ok(!(before[i] === 'todo' && j.place === 'ready'))); }
+  assert.ok(s.jobs.every((j) => j.place === 'ready'));
+}
+// l'accueil prend les commandes de tous les types, à tous les niveaux d'atelier
+{
+  const s = { ...G.fresh(), money: 20000, rep: 60, ups: UPGRADES.map((u) => u.id) };
+  assert.ok(F.hire(s, 'accueil').ok); const got = new Set();
+  for (let i = 0; i < 60; i++) { got.add(G.order(s.next, 5).device); assert.equal(F.greet(s, { n: s.next, lv: 5 }).type, 'pris'); s.jobs = []; }
+  assert.deepEqual([...got].sort(), ['lap', 'mont', 'pc', 'tab']);
+  for (let i = 0; i < 5; i++) F.greet(s, { n: s.next, lv: 5 }); assert.equal(F.greet(s, { n: s.next, lv: 5 }).type, 'plein');
+  assert.equal(F.upgrade(s, 'accueil', 'know').ok, false); const old = JSON.parse(JSON.stringify(s)); old.crew[0].know = 2; assert.equal(G.clean(old).money, s.money + 600); assert.equal(G.clean(old).crew[0].know, undefined);
+}
 // accueil, monteur, transport et niveaux
 {
   const s = { ...G.fresh(), money: 20000, rep: 40, ups: UPGRADES.map((u) => u.id) }, same = () => assert.deepEqual(G.clean(JSON.parse(JSON.stringify(s))), s);
   assert.ok(F.hire(s, 'transport').ok); assert.ok(F.hire(s, 'accueil').ok); assert.equal(F.hire(s, 'accueil').ok, false); assert.ok(F.hire(s, 'monteur').ok); assert.ok(F.hire(s, 'maya').ok); same();
   while (G.order(s.next, 5).device !== 'mont' || G.order(s.next, 5).need !== NEEDS[0]) s.next++;
-  const c = { n: s.next, lv: 5 }; assert.equal(F.greet(s, c), null); // elle ne prend pas encore les montages
-  assert.ok(F.upgrade(s, 'accueil', 'know').ok); assert.ok(F.upgrade(s, 'accueil', 'know').ok); assert.equal(F.upgrade(s, 'accueil', 'know').ok, false);
+  const c = { n: s.next, lv: 5 }; // elle prend aussi les montages
   assert.equal(F.greet(s, c).type, 'pris'); assert.equal(s.jobs[0].place, 'todo'); same();
   for (let t = 0; t < 40 && s.jobs[0].place === 'todo'; t++) F.work(s, 1); assert.equal(s.jobs[0].place, 'crew'); same();
-  for (let t = 0; t < 400 && s.jobs[0].place === 'crew'; t++) F.work(s, 1); assert.equal(s.jobs[0].place, 'ready'); assert.deepEqual(G.problems(s.jobs[0].phone), []); same();
+  for (let t = 0; t < 400 && s.jobs[0].place !== 'ready'; t++) F.work(s, 1); assert.equal(s.jobs[0].place, 'ready'); assert.deepEqual(G.problems(s.jobs[0].phone), []); same();
   const gold = s.money, r = F.greet(s, { ...c, back: true }); assert.equal(r.type, 'rendu'); assert.ok(r.ok && r.part > 0); assert.equal(s.money, gold + r.pay - r.cost - r.part); assert.equal(s.jobs.length, 0); same();
   s.shelf = MODELS.map((m) => m.id); while (G.order(s.next, 1).device !== 'smart') s.next++; assert.equal(F.greet(s, { n: s.next, lv: 1 }).type, 'pris');
   for (let t = 0; t < 40 && s.jobs[0].place === 'todo'; t++) F.work(s, 1); assert.equal(s.jobs[0].place, 'team');
