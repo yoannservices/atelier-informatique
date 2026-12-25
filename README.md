@@ -1,12 +1,12 @@
 # Atelier informatique
 
-Version : 1.0.1 (2026-12-25)
+Version : 1.0.2 (2026-12-25)
 
 Jeu web 3D de détente (créé le 2026-12-21) : on tient une boutique de réparation en 3D. Les 5 étapes de `docs/PLAN.md` sont faites : vieux téléphones, smartphones, tablettes, portables et PC en panne, PC sur mesure, contrats d’entreprises et employés. Depuis le 2026-12-22 : création libre de PC et de téléphones, vendus en vitrine. Publié le 2026-12-22 (demande de Yoann) : https://yoannservices.github.io/atelier-informatique/, mise à jour par `publier.py`, seulement sur demande.
 
 ## Lancer
 
-Serveur du site (port 5180, depuis `public\web\`) : `npx --yes http-server . -p 5180 -c-1 -o`, puis http://localhost:5180/loisirs/atelier-informatique/
+Serveur local (depuis `public\web\`) : `python -m http.server 8000`, puis http://localhost:8000/loisirs/atelier-informatique/
 
 ## Jeu
 
