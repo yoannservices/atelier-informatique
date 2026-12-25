@@ -1,6 +1,6 @@
 # Atelier informatique
 
-Version : 1.0.0 (2026-12-25)
+Version : 1.0.1 (2026-12-25)
 
 Jeu web 3D de détente (créé le 2026-12-21) : on tient une boutique de réparation en 3D. Les 5 étapes de `docs/PLAN.md` sont faites : vieux téléphones, smartphones, tablettes, portables et PC en panne, PC sur mesure, contrats d’entreprises et employés. Depuis le 2026-12-22 : création libre de PC et de téléphones, vendus en vitrine. Publié le 2026-12-22 (demande de Yoann) : https://yoannservices.github.io/atelier-informatique/, mise à jour par `publier.py`, seulement sur demande.
 
@@ -42,7 +42,7 @@ Boutique : ZQSD ou flèches marcher, souris regarder, clic ou E parler, prendre,
 
 ## Fiche technique
 
-- **Menus (2026-12-22)** : pause = Continuer, Nouvelle partie (deux clics, efface la sauvegarde), Réglages, Écran titre. Titre = Jouer, Réglages, Quitter (retour à l'index du site, `data-quit` ou `window.quitterJeu()`). Règle commune : `Loisirs\prive\REGLES-WEB.md`, « Menus ».
+- **Menus (2026-12-22)** : pause = Continuer, Recommencer (garde la sauvegarde), Réglages, Écran titre ; « Effacer la sauvegarde » (deux clics) sur l'écran titre. Titre = Jouer, Réglages, Quitter (retour à l'index du site, `data-quit` ou `window.quitterJeu()`). Règle commune : `Loisirs\prive\REGLES-WEB.md`, « Menus ».
 - Three.js r186 par import map, sans build. Deux scènes : boutique (1 unité = 1 m, vitrine vers +z, établi au fond) et établi (1 unité = 1 cm, dos de l’appareil vers +y).
 - `src/shop.js` : marche, visée, clients (états come, wait, leave). Clients assis : `sitters`, un par place de `SEAT.at` (états sit, leave), `STAY` = 120 s, pose par les os dans `pose()` (le modèle n’a pas de clip assis), banc `SEAT`. `src/models/shop.js` : décor, rue, emprises `WALLS`, emplacements.
 - Clients : `stylized_low_poly_animated_character.glb` (clips Idle et Walk), atlas repeint par `dress()` (visage, teint, habits), 6 tenues, 3 coiffures (`comb()`). Voiture : `npc/car-hatchback.glb`.

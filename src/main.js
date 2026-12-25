@@ -138,7 +138,8 @@ class Game {
     else if (a === 'vendre') { const r = E.sell(s, c.n, c.price); if (!r.ok) { this.ui.toast(r.why); return this.do('plus-tard'); } c.done = true; this.beep(660, 0.25); this.changed(); this.ui.talk(c.order.client, `Merci, j’en prendrai soin ! Voilà ${c.price} €.`, [['plus-tard', r.gain < 0 ? `Au revoir (perte : ${-r.gain} €)` : `Au revoir (bénéfice : ${r.gain} €)`]]); }
     else if (a === 'emporter') { this.drop(); const r = L.take(s, 'bench'); if (!r.ok) this.ui.toast('Tes mains sont prises.'); else this.do('boutique'); }
     else if (a === 'pause') { this.drop(); if (this.mode !== 'pause') this.from = this.mode; this.mode = 'pause'; this.unlock(); this.shop.keys.clear(); this.ui.pause(this.from); }
-    else if (a === 'neuf') { if (!this.ui.sure) { this.ui.pause(this.from, true); return; } this.save = L.clean(null); this.persist(); location.reload(); }
+    else if (a === 'neuf') { if (!this.ui.sure) { this.ui.title(true); return; } this.save = L.clean(null); this.persist(); location.reload(); }
+    else if (a === 'recharger') { this.persist(); location.reload(); }
     else if (a === 'reglages') this.ui.settings(x, this.opt);
     else if (a === 'acheter') { const r = L.buy(s, x); if (!r.ok) this.ui.toast(r.why); else { this.beep(880, 0.15); this.persist(); } this.ui.ordi(s); }
     else if (a === 'test') { const r = L.tests(ph, s.ups).includes(x) ? L.runTest(ph, x) : { ok: false }; if (r.ok) { L.learn(this.job, x); this.persist(); this.show(L.TESTS[x].name, r.text, L.quick(ph).includes(x)); } }
